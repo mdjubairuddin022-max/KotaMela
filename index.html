@@ -264,8 +264,8 @@
       detachRoom();
       currentRoomId = roomId;
       chatBox.innerHTML = "";
-      roomStatus.textContent = "সঙ্গী যুক্ত হয়েছে — সরাসরি কথা বলুন";
-      addMsg("আপনি একজন লাইভ সঙ্গীর সাথে যুক্ত হয়েছেন।", "sys");
+      roomStatus.textContent = "সঙ্গী যুক্ত হয়েছে — সরাসরি কথা বলুন";
+      addMsg("আপনি একজন লাইভ সঙ্গীর সাথে যুক্ত হয়েছেন।", "sys");
 
       msgRefActive = ref(db, `rooms/${roomId}/messages`);
       onChildAdded(msgRefActive, (snap) => {
@@ -277,7 +277,7 @@
       roomWatchRef = ref(db, `rooms/${roomId}/active`);
       onValue(roomWatchRef, (snap) => {
         if (snap.val() === false && currentRoomId === roomId) {
-          addMsg("সঙ্গী চ্যাট ছেড়ে গেছেন। Next চাপুন।", "sys");
+          addMsg("সঙ্গী চ্যাট ছেড়ে গেছেন। Next চাপুন।", "sys");
           roomStatus.textContent = "সঙ্গী অফলাইন";
           detachRoom();
           renderStatus();
@@ -287,8 +287,12 @@
     }
 
     async function findMatch() {
+      if (!canChat()) {
+        renderStatus();
+        return;
+      }
       if (!db) {
-        roomStatus.textContent = "Firebase Config বসানো হয়নি";
+        roomStatus.textContent = "Firebase Config বসানো হয়নি";
         addMsg("কোডের FIREBASE_CONFIG অংশে আপনার আসল Firebase তথ্য বসালে লাইভ ম্যাচিং চালু হবে।", "sys");
         renderStatus();
         return;
@@ -299,21 +303,34 @@
       addMsg("অপেক্ষা করুন, কেউ যুক্ত হলে চ্যাট শুরু হবে...", "sys");
       renderStatus();
 
+      let createdRoomId = null;
+      let matchedWaiterId = null;
+
       const queueRef = ref(db, "queue");
       await runTransaction(queueRef, (q) => {
         q = q || {};
-        const waiterId = Object.keys(q).find((id) => id !== clientId);
+        const waiterId = Object.keys(q).find(
+          (id) => id !== clientId && !id.startsWith("matched_")
+        );
         if (waiterId) {
-          const roomId = "r_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+          matchedWaiterId = waiterId;
+          createdRoomId = "r_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
           delete q[waiterId];
-          q[`matched_${waiterId}`] = { roomId, at: Date.now() };
-          set(ref(db, `rooms/${roomId}`), { active: true, users: [clientId, waiterId] });
-          setTimeout(() => attachRoom(roomId), 0);
+          q[`matched_${waiterId}`] = { roomId: createdRoomId, at: Date.now() };
           return q;
         }
         q[clientId] = { at: Date.now() };
         return q;
       });
+
+      if (createdRoomId && matchedWaiterId) {
+        await set(ref(db, `rooms/${createdRoomId}`), {
+          active: true,
+          users: [clientId, matchedWaiterId]
+        });
+        attachRoom(createdRoomId);
+        return;
+      }
 
       const myMatchRef = ref(db, `queue/matched_${clientId}`);
       onValue(myMatchRef, async (snap) => {
@@ -330,11 +347,30 @@
         paidUntilServer = Number(snap.val() || 0);
         renderStatus();
       });
+
+      onValue(ref(db, `users/${clientId}/dailyFree`), (snap) => {
+        const free = snap.val() || {};
+        const today = getDhakaDayKey();
+        if (free.dayKey === today) {
+          freeDayServer = today;
+          freeUsedServerMs = Math.max(
+            Number(free.usedMs || 0),
+            localState.freeDay === today ? Number(localState.freeUsedMs || 0) : 0
+          );
+          localState.freeDay = today;
+          localState.freeUsedMs = freeUsedServerMs;
+          saveLocal();
+        }
+        renderStatus();
+      });
     }
 
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!currentRoomId || !canChat()) return;
+      if (!currentRoomId || !canChat()) {
+        renderStatus();
+        return;
+      }
       const text = msgInput.value.trim();
       if (!text) return;
 
@@ -344,9 +380,9 @@
         if (localState.warnings >= 3) {
           localState.blockedUntil = Date.now() + BLOCK_MS;
           localState.warnings = 0;
-          addMsg(`৩ ওয়ার্নিং পূর্ণ (${reason})। ১২ ঘণ্টার জন্য ব্লক করা হয়েছে।`, "sys");
+          addMsg(`৩ ওয়ার্নিং পূর্ণ (${reason})। ১২ ঘণ্টার জন্য ব্লক করা হয়েছে।`, "sys");
         } else {
-          addMsg(`ওয়ার্নিং ${localState.warnings}/৩: ${reason}।`, "sys");
+          addMsg(`ওয়ার্নিং ${localState.warnings}/৩: ${reason}।`, "sys");
         }
         saveLocal();
         renderStatus();
@@ -359,8 +395,22 @@
       });
       msgInput.value = "";
     });
+    async function leaveQueueAndRoom() {
+      if (db && currentRoomId) {
+        await set(ref(db, `rooms/${currentRoomId}/active`), false);
+      }
+      if (db) {
+        await remove(ref(db, `queue/${clientId}`)).catch(() => {});
+      }
+      detachRoom();
+    }
 
     document.getElementById("nextBtn").addEventListener("click", async () => {
+      if (!canChat()) {
+        await leaveQueueAndRoom();
+        renderStatus();
+        return;
+      }
       if (db && currentRoomId) {
         await set(ref(db, `rooms/${currentRoomId}/active`), false);
       }
@@ -373,7 +423,7 @@
     document.getElementById("closePayBtn").addEventListener("click", () => { payModal.style.display = "none"; });
     document.getElementById("copyBtn").addEventListener("click", () => {
       navigator.clipboard?.writeText(PAY_NUMBER);
-      addMsg(`নম্বর ${PAY_NUMBER} কপি হয়েছে।`, "sys");
+      addMsg(`নম্বর ${PAY_NUMBER} কপি হয়েছে।`, "sys");
     });
 
     document.getElementById("submitTrxBtn").addEventListener("click", async () => {
@@ -386,11 +436,61 @@
       }
       payModal.style.display = "none";
       document.getElementById("trxInput").value = "";
-      addMsg(`TrxID (${trx}) পেন্ডিং লিস্টে পাঠানো হয়েছে। আপনি কনফার্ম করলে ৫ দিনের অ্যাক্সেস চালু হবে।`, "sys");
+      addMsg(`TrxID (${trx}) পেন্ডিং লিস্টে পাঠানো হয়েছে। আপনি কনফার্ম করলে ৫ দিনের অ্যাক্সেস চালু হবে।`, "sys");
     });
 
+    function startQuotaTicker() {
+      const TICK_MS = 5000;
+      setInterval(async () => {
+        const currentDay = getDhakaDayKey();
+        if (localState.freeDay !== currentDay) {
+          localState.freeDay = currentDay;
+          localState.freeUsedMs = 0;
+          freeDayServer = currentDay;
+          freeUsedServerMs = 0;
+          saveLocal();
+        }
+
+        if (isPaidActive()) {
+          renderStatus();
+          return;
+        }
+
+        const isActiveSession = Boolean(currentRoomId) || roomStatus.textContent.includes("খোঁজ চলছে");
+        if (isActiveSession && !isBlockedActive()) {
+          const nextLocal = Math.min(FREE_MS, Number(localState.freeUsedMs || 0) + TICK_MS);
+          localState.freeUsedMs = nextLocal;
+          freeUsedServerMs = Math.max(freeUsedServerMs, nextLocal);
+          saveLocal();
+
+          if (db) {
+            const freeRef = ref(db, `users/${clientId}/dailyFree`);
+            await runTransaction(freeRef, (curr) => {
+              const prevDay = curr?.dayKey;
+              const prevUsed = prevDay === currentDay ? Number(curr.usedMs || 0) : 0;
+              const merged = Math.min(FREE_MS, Math.max(prevUsed, nextLocal));
+              freeUsedServerMs = merged;
+              return { dayKey: currentDay, usedMs: merged };
+            }).catch(() => {});
+          }
+        }
+
+        if (!canChat()) {
+          await leaveQueueAndRoom();
+          msgInput.disabled = true;
+          sendBtn.disabled = true;
+        }
+        renderStatus();
+      }, TICK_MS);
+    }
+
     renderStatus();
-    findMatch();
+    if (canChat()) {
+      findMatch();
+    } else {
+      leaveQueueAndRoom();
+    }
+    startQuotaTicker();
     setInterval(renderStatus, 1000);
   </script>
 </body>
