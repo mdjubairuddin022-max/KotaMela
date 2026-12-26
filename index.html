@@ -335,10 +335,11 @@ let presenceHeartbeat = null;
 
     // Active members counter (Presence)
     function initPresence() {
-      if (!db) return;
-      const myPresenceRef = ref(db, `presence/${clientId}`);
-      const allPresenceRef = ref(db, "presence");
-
+      onlineBadge.textContent = "অনলাইন: চেক...";
+      if (!db) {
+        onlineBadge.textContent = "অনলাইন: DB নেই";
+        return;
+      }
       const writeAlive = () => {
         set(myPresenceRef, { online: true, lastSeen: Date.now() }).catch((err) => {
           console.error("Presence write failed:", err);
