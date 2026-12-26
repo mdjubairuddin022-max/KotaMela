@@ -330,7 +330,7 @@
         Notification.requestPermission().catch(() => {});
       }
     }, { once: true });
-
+ e.now() }).catch((err) => {
 let presenceHeartbeat = null;
 
     // Active members counter (Presence)
@@ -340,6 +340,10 @@ let presenceHeartbeat = null;
         onlineBadge.textContent = "অনলাইন: DB নেই";
         return;
       }
+
+      const myPresenceRef = ref(db, `presence/${clientId}`);
+      const allPresenceRef = ref(db, "presence");
+
       const writeAlive = () => {
         set(myPresenceRef, { online: true, lastSeen: Date.now() }).catch((err) => {
           console.error("Presence write failed:", err);
@@ -347,7 +351,6 @@ let presenceHeartbeat = null;
         });
       };
 
-      // সাথে সাথে নিজের উপস্থিতি লেখা ও ডিসকানেক্টে মুছে ফেলার সেটআপ
       writeAlive();
       onDisconnect(myPresenceRef).remove().catch(() => {});
 
@@ -365,6 +368,7 @@ let presenceHeartbeat = null;
         console.error("Presence read failed:", err);
         onlineBadge.textContent = "অনলাইন: ত্রুটি";
       });
+    }
         }
       writeAlive();
       onDisconnect(myPresenceRef).remove().catch(() => {});
