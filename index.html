@@ -337,15 +337,33 @@
       const myPresenceRef = ref(db, `presence/${clientId}`);
       const allPresenceRef = ref(db, "presence");
 
-      set(myPresenceRef, { online: true, at: serverTimestamp() }).catch(() => {});
+      const writeAlive = () => {
+        set(myPresenceRef, { online: true, lastSeen: Date.now() }).catch((err) => {
+          console.error("Presence write failed:", err);
+          onlineBadge.textContent = "অনলাইন: ত্রুটি";
+        });
+      };
+
+      writeAlive();
       onDisconnect(myPresenceRef).remove().catch(() => {});
+
+      clearInterval(presenceHeartbeat);
+      presenceHeartbeat = setInterval(writeAlive, 20000);
 
       onValue(allPresenceRef, (snap) => {
         const val = snap.val() || {};
-        const count = Object.keys(val).length;
-        onlineBadge.textContent = `অনলাইন: ${count}`;
+        const now = Date.now();
+        const activeCount = Object.values(val).filter(
+          (u) => u && (now - Number(u.lastSeen || 0) < 60000)
+        ).length;
+        onlineBadge.textContent = `অনলাইন: ${Math.max(1, activeCount)}`;
+      }, (err) => {
+        console.error("Presence read failed:", err);
+        onlineBadge.textContent = "অনলাইন: ত্রুটি";
       });
     }
+
+    // Typing Indicator  <-- এর ঠিক ওপরেই তোমার পুরনো initPresence() শেষ হতো
 
     // Typing Indicator
     async function setMyTyping(isTyping) {
