@@ -161,7 +161,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
       getDatabase, ref, set, push, onChildAdded, onValue, remove, runTransaction, off,
-      onDisconnect, serverTimestamp
+      onDisconnect
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const FIREBASE_CONFIG = {
@@ -176,7 +176,7 @@
     };
 
     const PAY_NUMBER = "01864819235";
-    const FREE_MS = 60 * 60 * 1000; // সারাদিনে মোট ১ ঘণ্টা ফ্রি
+    const FREE_MS = 60 * 60 * 1000;
     const BLOCK_MS = 12 * 60 * 60 * 1000;
     const BAD_WORDS = ["fuck","shit","bitch","asshole","bastard","porn","sex","magi","khanki","madarchod","bhenchod","choda"];
 
@@ -204,6 +204,7 @@
     let roomWatchRef = null;
     let typingWatchRef = null;
     let typingTimeout = null;
+    let presenceHeartbeat = null;
     let initialMessagesLoaded = false;
 
     let paidUntilServer = 0;
@@ -330,10 +331,8 @@
         Notification.requestPermission().catch(() => {});
       }
     }, { once: true });
- e.now() }).catch((err) => {
-let presenceHeartbeat = null;
 
-    // Active members counter (Presence)
+    // Active members counter (Presence + Heartbeat)
     function initPresence() {
       onlineBadge.textContent = "অনলাইন: চেক...";
       if (!db) {
@@ -369,27 +368,6 @@ let presenceHeartbeat = null;
         onlineBadge.textContent = "অনলাইন: ত্রুটি";
       });
     }
-        }
-      writeAlive();
-      onDisconnect(myPresenceRef).remove().catch(() => {});
-
-      clearInterval(presenceHeartbeat);
-      presenceHeartbeat = setInterval(writeAlive, 20000);
-
-      onValue(allPresenceRef, (snap) => {
-        const val = snap.val() || {};
-        const now = Date.now();
-        const activeCount = Object.values(val).filter(
-          (u) => u && (now - Number(u.lastSeen || 0) < 60000)
-        ).length;
-        onlineBadge.textContent = `অনলাইন: ${Math.max(1, activeCount)}`;
-      }, (err) => {
-        console.error("Presence read failed:", err);
-        onlineBadge.textContent = "অনলাইন: ত্রুটি";
-      });
-    }
-
-    // Typing Indicator  <-- এর ঠিক ওপরেই তোমার পুরনো initPresence() শেষ হতো
 
     // Typing Indicator
     async function setMyTyping(isTyping) {
