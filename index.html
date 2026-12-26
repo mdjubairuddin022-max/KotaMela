@@ -232,35 +232,28 @@
     function canChat() {
       const now = Date.now();
       if (localState.blockedUntil > now) return false;
-      if (paidUntilServer > now) return true;
-      return (localState.freeStart + FREE_MS) > now;
-    }
-
+      if (isPaidActive()) return true;
+      return getRemainingFreeMs() > 0;
+      }
     function renderStatus() {
       const now = Date.now();
-      document.getElementById("warnBadge").textContent = `ওয়ার্নিং: ${localState.warnings}/৩`;
+      const remFree = getRemainingFreeMs();
+      document.getElementById("warnBadge").textContent = `ওয়ার্নিং: ${localState.warnings}/৩`;
       const badge = document.getElementById("accessBadge");
-      if (paidUntilServer > now) {
+      if (isPaidActive()) {
         badge.textContent = `পেইড: ${fmt(paidUntilServer - now)} বাকি`;
       } else {
-        badge.textContent = `ফ্রি: ${fmt(localState.freeStart + FREE_MS - now)}`;
-      }
-
-      if (localState.blockedUntil > now) {
+        badge.textContent = `ফ্রি: ${fmt(remFree)}`;
+      }if (localState.blockedUntil > now) {
         lockBanner.style.display = "flex";
-        lockText.textContent = `৩ ওয়ার্নিংয়ে ১২ ঘণ্টা ব্লক! বাকি: ${fmt(localState.blockedUntil - now)}`;
-        msgInput.disabled = sendBtn.disabled = true;
-      } else if (!canChat()) {
+        lockText.textContent = `অস্থায়ী ব্লক: ${fmt(localState.blockedUntil - now)} বাকি`;
+      } else if (!isPaidActive() && remFree <= 0) {
         lockBanner.style.display = "flex";
-        lockText.textContent = "১ ঘণ্টার ফ্রি সময় শেষ! ১০ টাকায় ৫ দিনের সাবস্ক্রিপশন নিন।";
-        msgInput.disabled = sendBtn.disabled = true;
+        lockText.textContent = "আজকের ১ ঘণ্টা ফ্রি সময় শেষ। ১০ টাকায় ৫ দিনের সাবস্ক্রিপশন নিন।";
       } else {
         lockBanner.style.display = "none";
-        const ready = Boolean(currentRoomId);
-        msgInput.disabled = sendBtn.disabled = !ready;
       }
     }
-
     function detachRoom() {
       if (msgRefActive) { off(msgRefActive); msgRefActive = null; }
       if (roomWatchRef) { off(roomWatchRef); roomWatchRef = null; }
