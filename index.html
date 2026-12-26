@@ -152,15 +152,23 @@
 };
 
     const PAY_NUMBER = "01864819235";
-    const FREE_MS = 60 * 60 * 1000;
+    const FREE_MS = 60 * 60 * 1000; // সারাদিনে মোট ১ ঘণ্টা ফ্রি
     const BLOCK_MS = 12 * 60 * 60 * 1000;
     const BAD_WORDS = ["fuck","shit","bitch","asshole","bastard","porn","sex","magi","khanki","madarchod","bhenchod","choda"];
+
+    const getDhakaDayKey = () =>
+      new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
 
     const clientId = localStorage.getItem("km_cid") || ("u_" + crypto.randomUUID());
     localStorage.setItem("km_cid", clientId);
 
-    const localState = JSON.parse(localStorage.getItem("km_local") || "null") || {
-      freeStart: Date.now(), warnings: 0, blockedUntil: 0
+    const todayKey = getDhakaDayKey();
+    const rawLocal = JSON.parse(localStorage.getItem("km_local") || "null") || {};
+    const localState = {
+      freeDay: rawLocal.freeDay === todayKey ? rawLocal.freeDay : todayKey,
+      freeUsedMs: rawLocal.freeDay === todayKey ? Number(rawLocal.freeUsedMs || 0) : 0,
+      warnings: Number(rawLocal.warnings || 0),
+      blockedUntil: Number(rawLocal.blockedUntil || 0)
     };
     const saveLocal = () => localStorage.setItem("km_local", JSON.stringify(localState));
 
@@ -171,6 +179,16 @@
     let msgRefActive = null;
     let roomWatchRef = null;
     let paidUntilServer = 0;
+    let freeUsedServerMs = localState.freeUsedMs;
+    let freeDayServer = localState.freeDay;
+
+    const isPaidActive = () => Number(paidUntilServer || 0) > Date.now();
+    const getRemainingFreeMs = () => {
+      const currentDay = getDhakaDayKey();
+      const serverUsed = freeDayServer === currentDay ? Number(freeUsedServerMs || 0) : 0;
+      const localUsed = localState.freeDay === currentDay ? Number(localState.freeUsedMs || 0) : 0;
+      return Math.max(0, FREE_MS - Math.max(serverUsed, localUsed));
+    };
 
     const chatBox = document.getElementById("chatBox");
     const roomStatus = document.getElementById("roomStatus");
