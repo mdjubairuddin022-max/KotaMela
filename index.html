@@ -331,6 +331,8 @@
       }
     }, { once: true });
 
+let presenceHeartbeat = null;
+
     // Active members counter (Presence)
     function initPresence() {
       if (!db) return;
@@ -344,6 +346,25 @@
         });
       };
 
+      // সাথে সাথে নিজের উপস্থিতি লেখা ও ডিসকানেক্টে মুছে ফেলার সেটআপ
+      writeAlive();
+      onDisconnect(myPresenceRef).remove().catch(() => {});
+
+      clearInterval(presenceHeartbeat);
+      presenceHeartbeat = setInterval(writeAlive, 20000);
+
+      onValue(allPresenceRef, (snap) => {
+        const val = snap.val() || {};
+        const now = Date.now();
+        const activeCount = Object.values(val).filter(
+          (u) => u && (now - Number(u.lastSeen || 0) < 60000)
+        ).length;
+        onlineBadge.textContent = `অনলাইন: ${activeCount > 0 ? activeCount : 1}`;
+      }, (err) => {
+        console.error("Presence read failed:", err);
+        onlineBadge.textContent = "অনলাইন: ত্রুটি";
+      });
+        }
       writeAlive();
       onDisconnect(myPresenceRef).remove().catch(() => {});
 
