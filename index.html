@@ -332,42 +332,7 @@
       }
     }, { once: true });
 
-    // Active members counter (Presence + Heartbeat)
-    function initPresence() {
-      onlineBadge.textContent = "অনলাইন: চেক...";
-      if (!db) {
-        onlineBadge.textContent = "অনলাইন: DB নেই";
-        return;
-      }
-
-      const myPresenceRef = ref(db, `presence/${clientId}`);
-      const allPresenceRef = ref(db, "presence");
-
-      const writeAlive = () => {
-        set(myPresenceRef, { online: true, lastSeen: Date.now() }).catch((err) => {
-          console.error("Presence write failed:", err);
-          onlineBadge.textContent = "অনলাইন: ত্রুটি";
-        });
-      };
-
-      writeAlive();
-      onDisconnect(myPresenceRef).remove().catch(() => {});
-
-      clearInterval(presenceHeartbeat);
-      presenceHeartbeat = setInterval(writeAlive, 20000);
-
-      onValue(allPresenceRef, (snap) => {
-        const val = snap.val() || {};
-        const now = Date.now();
-        const activeCount = Object.values(val).filter(
-          (u) => u && (now - Number(u.lastSeen || 0) < 60000)
-        ).length;
-        onlineBadge.textContent = `অনলাইন: ${activeCount > 0 ? activeCount : 1}`;
-      }, (err) => {
-        console.error("Presence read failed:", err);
-        onlineBadge.textContent = "অনলাইন: ত্রুটি";
-      });
-    }
+    
 
     // Typing Indicator
     async function setMyTyping(isTyping) {
